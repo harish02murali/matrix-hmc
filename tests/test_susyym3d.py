@@ -54,6 +54,13 @@ class SUSYYM3DPfaffianTests(unittest.TestCase):
     def test_pfaffian_matches_determinant_massless(self) -> None:
         self._check(0.0)
 
+    def test_pfaffian_is_positive_for_mass_term(self) -> None:
+        for ncol in (2, 3, 4, 5):
+            model = SUSYYM3DModel(ncol=ncol, couplings=[1.0], fermion_mass=1.0)
+            sign, log_abs = model.fermion_pfaffian(torch.zeros(3, ncol, ncol, dtype=config.dtype))
+            self.assertAlmostEqual(abs(sign.item() - 1.0), 0.0, places=9)
+            self.assertAlmostEqual(log_abs.item(), 0.0, places=9)
+
     def test_measured_phase_squares_to_determinant_phase(self) -> None:
         model = SUSYYM3DModel(ncol=3, couplings=[1.0], pfaffian_every=1)
         X = random_hermitian(3, batchsize=3)

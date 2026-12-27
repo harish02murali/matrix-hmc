@@ -146,9 +146,18 @@ class SUSYYM3DModel(MatrixModel):
 						torch.cat((lower_left, lower_right), dim=1)), dim=0)
 
 	def fermion_pfaffian(self, X: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:
-		"""Return ``(sign, log|pf(M_F)|)`` for the fermionic Pfaffian over ``su(N)``."""
+		"""Return ``(sign, log|pf(M_F)|)`` for the fermionic Pfaffian over ``su(N)``.
+
+		The overall sign is fixed such that the Pfaffian of a positive mass
+		term alone is positive.
+		"""
 		X = self._resolve_X(X)
-		return slogpfaff(self.fermion_matrix_skew(X))
+		sign, log_abs = slogpfaff(self.fermion_matrix_skew(X))
+		# Pf([[0, 1], [-1, 0]]) with n x n blocks is (-1)^(n(n-1)/2)
+		n = self.ncol**2 - 1
+		if (n * (n - 1) // 2) % 2:
+			sign = -sign
+		return sign, log_abs
 
 	def potential(self, X: torch.Tensor | None = None) -> torch.Tensor:
 		X = self._resolve_X(X)
