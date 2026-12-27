@@ -11,6 +11,7 @@ from matrix_hmc import config
 from matrix_hmc.algebra import (
 	add_trace_projector_inplace,
 	ad_matrix,
+	ad_matrix_real_antisymmetric,
 	get_eye_cached,
 	random_hermitian,
 )
@@ -99,33 +100,55 @@ class SUSYYM3DModel(MatrixModel):
 			X = self.source / 2
 		self.set_state(X)
 
-	def fermion_matrix(self, X: torch.Tensor) -> torch.Tensor:
-		adX0, adX1, adX2 = ad_matrix(X[:3])  # each adXk = i*[Xk, .]
-		dim = self.ncol * self.ncol
-		eye = get_eye_cached(dim, device=X.device, dtype=X.dtype)
+	def _fermion_blocks(self, adX: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+		"""Return the four spinor blocks of ``M_F`` for the given ``adX[k] = i*[X_k, .]``."""
+		adX0, adX1, adX2 = adX
 
 		if self.fermion_mass == 0.0:  # Krauth-Nicolai-Staudacher basis
 			upper_left = adX1 - 1j * adX2
 			upper_right = adX0
 			lower_left = adX0
 			lower_right = -(adX1 + 1j * adX2)
-
-			# Zero mode from trace sector: ±fm*I off-diagonal absent, projector needed.
-			add_trace_projector_inplace(upper_left, self.ncol)
-			add_trace_projector_inplace(lower_right, self.ncol)
 		else:
+			eye = get_eye_cached(adX0.shape[-1], device=adX0.device, dtype=adX0.dtype)
 			upper_left = -0.5 * (adX0 + 1j * adX2)
 			upper_right = self.fermion_mass * eye + 0.5 * adX1
 			lower_left = -self.fermion_mass * eye + 0.5 * adX1
 			lower_right = 0.5 * (adX0 - 1j * adX2)
 
+		return upper_left, upper_right, lower_left, lower_right
+
+	def fermion_matrix(self, X: torch.Tensor) -> torch.Tensor:
+		"""Build ``M_F`` on ``vec(psi)``; its determinant enters the potential.
+
+		This basis is not skew-symmetric, so it must not be passed to the
+		Pfaffian routines (see :meth:`fermion_matrix_skew`).
+		"""
+		upper_left, upper_right, lower_left, lower_right = self._fermion_blocks(ad_matrix(X[:3]))
+
+		if self.fermion_mass == 0.0:
+			# Zero mode from trace sector: ±fm*I off-diagonal absent, projector needed.
+			add_trace_projector_inplace(upper_left, self.ncol)
+			add_trace_projector_inplace(lower_right, self.ncol)
+
+		return torch.cat((torch.cat((upper_left, upper_right), dim=1),
+						torch.cat((lower_left, lower_right), dim=1)), dim=0)
+
+	def fermion_matrix_skew(self, X: torch.Tensor) -> torch.Tensor:
+		"""Build ``M_F`` in the orthonormal Hermitian basis of ``su(N)``.
+
+		``ad_X`` is real antisymmetric there, so the result is a skew-symmetric
+		matrix of shape ``(2(N²-1), 2(N²-1))`` with a well-defined Pfaffian.
+		"""
+		adX = ad_matrix_real_antisymmetric(X[:3], traceless=True).to(dtype=X.dtype)
+		upper_left, upper_right, lower_left, lower_right = self._fermion_blocks(adX)
 		return torch.cat((torch.cat((upper_left, upper_right), dim=1),
 						torch.cat((lower_left, lower_right), dim=1)), dim=0)
 
 	def fermion_pfaffian(self, X: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:
-		"""Return ``(sign, log|pf(M_F)|)`` for the fermionic Pfaffian."""
+		"""Return ``(sign, log|pf(M_F)|)`` for the fermionic Pfaffian over ``su(N)``."""
 		X = self._resolve_X(X)
-		return slogpfaff(self.fermion_matrix(X))
+		return slogpfaff(self.fermion_matrix_skew(X))
 
 	def potential(self, X: torch.Tensor | None = None) -> torch.Tensor:
 		X = self._resolve_X(X)
