@@ -19,7 +19,7 @@ class SeedTests(unittest.TestCase):
     def _run(self, seed: int) -> np.ndarray:
         with tempfile.TemporaryDirectory() as tmp:
             model = YangMillsModel(dim=2, ncol=3, couplings=[1.0])
-            # Coarse integrator so that a good fraction of proposals is rejected.
+            # Coarse integrator so that some proposals are rejected.
             with contextlib.redirect_stdout(io.StringIO()):
                 run(model, niters=40, step_size=1.5, nsteps=5, output=tmp, seed=seed)
             with np.load(model.build_paths("run", tmp)["eigs"]) as data:
