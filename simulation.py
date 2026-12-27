@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import pstats
+import random
 import shutil
 import time
 from pathlib import Path
@@ -225,6 +226,7 @@ def run(
     if seed is not None:
         torch.manual_seed(seed)
         np.random.seed(seed)
+        random.seed(seed)  # hmc.update() draws the Metropolis test from here
 
     profiler = _maybe_profile(profile)
     resumed = model.initialize_configuration(paths["ckpt"], resume=resume)
